@@ -73,14 +73,15 @@ export function woodSwatch(hex) {
   if (!swatchCache.has(hex)) swatchCache.set(hex, woodCanvas(hex, 96, 192).toDataURL("image/jpeg", 0.85));
   return swatchCache.get(hex);
 }
-// Развёртка текстуры по реальным размерам детали: волокна идут вдоль длинной стороны,
-// у каждой детали свой участок узора, чтобы соседние панели не были одинаковыми.
+// Развёртка текстуры по реальным размерам детали: на всех вертикальных гранях волокна идут по высоте,
+// на горизонтальных (крышка, полки) — вдоль длинной стороны.
+// У каждой детали свой участок узора, чтобы соседние панели не были одинаковыми.
 function woodUV(geo, w, h, d, x, y, z) {
   const uv = geo.attributes.uv;
   const faces = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];   // px, nx, py, ny, pz, nz
   const ou = Math.abs(Math.sin(x * 12.9898 + y * 78.233 + z * 3.17)) % 1, ov = Math.abs(Math.sin(x * 4.1 + y * 9.7 + z * 31.3)) % 1;
   for (let f = 0; f < 6; f++) {
-    const [a, b] = faces[f], rot = a > b * 1.2;
+    const [a, b] = faces[f], rot = (f === 2 || f === 3) && a > b * 1.2;
     for (let q = 0; q < 4; q++) {
       const i = f * 4 + q, u = uv.getX(i), v = uv.getY(i);
       if (rot) uv.setXY(i, ou + (v * b) / TEX_W, ov + (u * a) / TEX_H);
@@ -168,6 +169,9 @@ function reliefFace(parent, w, h, t, cx, cy, z, front) {
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
   g.setIndex(idx);
+  const uvs = [];
+  for (let i = 0; i < pos.length; i += 3) uvs.push((pos[i] / mm + cx) / TEX_W, pos[i + 1] / mm / TEX_H + cy / TEX_H);   // дерево на рифлёнке — тоже по высоте
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   const holder = new THREE.Group();
   holder.position.set(cx * mm, cy * mm, z * mm);
   parent.add(holder);
