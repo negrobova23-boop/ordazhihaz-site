@@ -52,7 +52,7 @@ const PANEL_M2 = 45000;  // стеновая панель за ТВ, за м² �
 
 const state = { wall: 3600, ceil: 2700, sol: "vitrina", tumW: 1800, H: 400, D: 400, mount: "wall", secs: [],
   body: "white", fmat: "film", mill: "modern", facade: "f-white", sides: false, fit: "dtc", grip: "push", frame: "black",
-  penSide: "left", penType: "glass", penW: 600, penD: 400, panel: "slats", panelDecor: "white", stone: "calacatta",
+  pens: 1, penSide: "left", penType: "glass", penW: 600, penD: 400, shelf: "ldsp", penLight: true, panel: "slats", panelDecor: "white", stone: "calacatta",
   light: true, open: false };
 const findIn = (list, id) => list.find((d) => d.id === id) || list[0];
 const decor = (id) => findIn(DECORS, id);
@@ -68,12 +68,16 @@ function limits(key) {
 }
 const secCount = (W) => Math.max(1, Math.ceil((W - 2 * T) / SEC_MAX));
 const fits = (id) => state.wall >= SOLS[id].min && state.wall - SOLS[id].pens * state.penW >= 600;
+const twoFit = () => state.wall - 2 * state.penW >= 600;
 function normalize() {
   for (const k of ["wall", "ceil", "H", "D", "penW", "penD", "tumW"]) {
     const [lo, hi] = limits(k);
     state[k] = Math.min(hi, Math.max(lo, state[k]));
   }
   if (!fits(state.sol)) state.sol = Object.keys(SOLS).filter(fits).pop() || "tumba";
+  if (!sol().pens) state.pens = 0;
+  else if (!state.pens) state.pens = sol().pens;
+  if (state.pens === 2 && !twoFit()) state.pens = 1;
   const n = secCount(layout().tumba.w);
   while (state.secs.length < n) state.secs.push(state.secs[state.secs.length - 1] || "drawer");
   state.secs.length = n;
@@ -87,10 +91,10 @@ function layout() {
   const s = state, S = SOLS[s.sol], half = s.wall / 2, pw = s.penW;
   const L = { pens: [], tumba: null, bridge: null, panel: null };
   let x0 = -half, x1 = half;
-  if (S.pens === 2) {
+  if (s.pens === 2) {
     L.pens.push({ x: -half + pw / 2, side: -1 }, { x: half - pw / 2, side: 1 });
     x0 += pw; x1 -= pw;
-  } else if (S.pens === 1) {
+  } else if (s.pens === 1) {
     const side = s.penSide === "left" ? -1 : 1;
     L.pens.push({ x: side * (half - pw / 2), side });
     if (side < 0) x0 += pw; else x1 -= pw;
@@ -100,13 +104,13 @@ function layout() {
     if (s.penType === "loft") { p.y0 = 0; p.h = Math.min(2000, s.ceil - 400); }   // лофт-стеллаж стоит на своих стойках, не до потолка
     else { p.y0 = penBase(); p.h = s.ceil - p.y0; }
   }
-  const tw = S.pens ? x1 - x0 : s.tumW, tx = S.pens ? (x0 + x1) / 2 : 0;
+  const tw = s.pens ? x1 - x0 : s.tumW, tx = s.pens ? (x0 + x1) / 2 : 0;
   L.tumba = { x: tx, w: tw, y0: baseH() };
   const top = L.tumba.y0 + s.H;
   if (S.bridge) L.bridge = { x: (x0 + x1) / 2, w: x1 - x0, y0: s.ceil - BRIDGE_H, h: BRIDGE_H, d: Math.min(s.penD, 400) };
   if (s.panel !== "none") {
-    const y1 = L.bridge ? L.bridge.y0 : S.pens === 2 ? s.ceil : Math.min(s.ceil - 250, top + 1500);
-    const pw2 = S.pens === 2 ? x1 - x0 : Math.min(x1 - x0 - 200, 2400);
+    const y1 = L.bridge ? L.bridge.y0 : s.pens === 2 ? s.ceil : Math.min(s.ceil - 250, top + 1500);
+    const pw2 = s.pens === 2 ? x1 - x0 : Math.min(x1 - x0 - 200, 2400);
     L.panel = { x: (x0 + x1) / 2, w: Math.max(600, pw2), y0: top, h: y1 - top };
   }
   const zone = L.panel ? L.panel : { x: tx, w: Math.min(tw, 2400), y0: top, h: (L.bridge ? L.bridge.y0 : s.ceil - 200) - top };
@@ -118,7 +122,7 @@ function layout() {
 function penDoors(p) {
   const t = state.penType;
   if (t === "open" || t === "loft") return [];
-  if (t === "combo") { const lo = 800; return [{ y: 0, h: lo, kind: "solid" }, { y: lo, h: p.h - lo, kind: "glass" }]; }
+  if (t === "combo") { const lo = comboSplit(p); return [{ y: 0, h: lo, kind: "solid" }, { y: lo, h: p.h - lo, kind: "glass" }]; }
   return [{ y: 0, h: p.h, kind: t === "glass" ? "glass" : "solid" }];
 }
 const doorsAcross = (w) => (w > 600 ? 2 : 1);
@@ -128,13 +132,34 @@ function loftLevels(h) {
   for (let i = 0; i < n; i++) out.push(120 + ((h - 120 - 13) * i) / (n - 1));
   return out;
 }
-const penShelves = (h) => Math.max(1, Math.round((h - 2 * T) / 380) - 1);
-const glassy = () => sol().pens && state.penType !== "doors";
+// высота глухого низа пенала: верх фасада — на одном уровне с верхом тумбы
+const comboSplit = (p) => baseH() + state.H - p.y0;
+const SHELF_STEP = 380;
+const GLASS_T = 8;                                   // стеклянная полка
+const glassShelves = () => state.shelf === "glass" && ["glass", "combo", "open"].includes(state.penType);
+const penLit = () => state.penLight && ["glass", "combo", "open"].includes(state.penType);
+// полки пенала, равномерно между дном и крышкой (y — центр полки от низа пенала, t — толщина);
+// у пенала «низ глухой» есть постоянная полка на уровне тумбы, ниже и выше неё полки делятся поровну
+function penShelfList(p) {
+  const out = [];
+  const fill = (a, b, min, glass) => {
+    const t = glass ? GLASS_T : T, k = Math.max(min, Math.round((b - a) / SHELF_STEP) - 1), gap = (b - a - k * t) / (k + 1);
+    for (let i = 0; i < k; i++) out.push({ y: a + gap * (i + 1) + t * i + t / 2, t, glass });
+  };
+  if (state.penType !== "combo") { fill(T, p.h - T, 1, glassShelves()); return out; }
+  const lo = comboSplit(p);
+  fill(T, lo - T, 0, false);
+  out.push({ y: lo - T / 2, t: T, glass: false });
+  fill(lo, p.h - T, 1, glassShelves());
+  return out;
+}
+// освещённая часть пенала: y0 — низ от пола, h — высота
+const litZone = (p) => { const a = state.penType === "combo" ? comboSplit(p) : T; return { y0: p.y0 + a, h: p.h - T - a }; };
 
 /* ---------- цена ---------- */
 export function estimate(s) {
   const P = PRICES, K = KITCHEN, F = K.fit[s.fit], m2 = (a, b) => (a * b) / 1e6, Lt = layout();
-  const a = { ldsp: {}, back: 0, edge: 0, fac: 0, glass: 0, drawer: 0, hinge: 0, stay: 0, grip: 0, legs: 0, hang: 0, panel: 0, light: 0, rack: 0 };
+  const a = { ldsp: {}, back: 0, edge: 0, fac: 0, glass: 0, shelfGlass: 0, drawer: 0, hinge: 0, stay: 0, grip: 0, legs: 0, hang: 0, panel: 0, light: 0, rack: 0 };
   const L = (area, id = s.body) => { a.ldsp[id] = (a.ldsp[id] || 0) + area; };
   const front = (w, h) => { if (s.fmat === "ldsp") { L(m2(w, h), s.facade); a.edge += 2 * (w + h); } else a.fac += m2(w, h); };
   const outer = (w, h) => { if (s.sides) front(w, h); else { L(m2(w, h)); a.edge += 2 * (w + h); } };
@@ -168,7 +193,10 @@ export function estimate(s) {
     }
     outer(p.d, p.h); outer(p.d, p.h);
     L(2 * m2(iw, p.d)); a.edge += 2 * iw;
-    L(penShelves(p.h) * m2(iw, p.d - 20)); a.edge += penShelves(p.h) * iw;
+    for (const sh of penShelfList(p)) {
+      if (sh.glass) a.shelfGlass += m2(iw, p.d - 20);
+      else { L(m2(iw, p.d - 20)); a.edge += iw; }
+    }
     a.back += m2(p.w, p.h);
     if (s.mount === "loft") a.legs += 2; else front(p.w, PLINTH);
     const k = doorsAcross(p.w);
@@ -176,7 +204,7 @@ export function estimate(s) {
       if (d.kind === "glass") a.glass += m2(p.w, d.h); else front(p.w, d.h);
       a.hinge += k * hingesFor(d.h); a.grip += k;
     }
-    if (s.light && s.penType !== "doors") a.light += 2 * (p.h - 200);          // две вертикальные ленты в пенале
+    if (penLit()) a.light += 2 * litZone(p).h;                                  // две вертикальные ленты на боковинах
   }
   // антресоль
   if (Lt.bridge) {
@@ -191,7 +219,7 @@ export function estimate(s) {
   const back = Math.ceil(a.back / (P.back.area * P.use.back)) * P.back.price;
   const edge = (a.edge / 1000) * 1.05 * P.edgePerM;
   const facade = s.fmat === "ldsp" ? 0 : a.fac * P.facade[s.fmat][s.mill === "modern" ? "plain" : "frame"];
-  const glass = a.glass * K.glassPerM2;
+  const glass = a.glass * K.glassPerM2 + a.shelfGlass * K.glassShelfPerM2;
   const grip = a.grip * (s.grip === "push" ? F.push : K.handle);
   const light = a.light ? (a.light / 1000) * K.light.perM + K.light.psu : 0;
   const hardware = a.drawer * F.drawer + a.hinge * F.hinge + a.stay * K.flapStay + grip + a.legs * K.loftLeg + a.hang * (2 * F.hanger + K.hangRail) + a.rack * K.loftRack + K.kit;
@@ -305,6 +333,7 @@ function build() {
   const alu = new THREE.MeshStandardMaterial({ color: new THREE.Color(FRAMES[s.frame][1]), roughness: 0.3, metalness: 0.35 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0xe8f2f2, roughness: 0.02, transparent: true, opacity: 0.16 });
   const outMat = s.sides ? front : body;
+  const shelfGlass = new THREE.MeshStandardMaterial({ color: 0xa9d6cf, roughness: 0.05, transparent: true, opacity: 0.5 });
   const grip = (g, w, cx, ytop, z) => { if (s.grip === "handles") for (const hx of handleXs(w)) box(g, Math.min(160, w * 0.3), 12, 14, cx + hx, ytop, z, metal); };
   const loftLegs = (cx, w, d) => {
     const xs = w > 1800 ? [-w / 2 + 70, 0, w / 2 - 70] : [-w / 2 + 70, w / 2 - 70];
@@ -399,13 +428,14 @@ function build() {
     box(group, iw, T, pd, p.x, p.y0 + p.h - T / 2, pd / 2, body);
     box(group, iw, T, pd, p.x, p.y0 + T / 2, pd / 2, body);
     box(group, iw, p.h - 2 * T, 4, p.x, p.y0 + p.h / 2, 2, backMat);
-    const k = penShelves(p.h);
-    for (let j = 1; j <= k; j++) box(group, iw, T, pd - 20, p.x, p.y0 + T + ((p.h - 2 * T) * j) / (k + 1), pd / 2 - 10, body);
+    for (const sh of penShelfList(p)) box(group, iw, sh.t, pd - 20, p.x, p.y0 + sh.y, pd / 2 - 10, sh.glass ? shelfGlass : body);
     if (s.mount === "loft") loftLegs(p.x, p.w, pd); else box(group, iw, PLINTH - 10, T, p.x, (PLINTH - 10) / 2, pd - 40, front);
-    if (s.light && s.penType !== "doors") {                                     // подсветка: ленты по бокам и тёплый свет на задней стенке
-      const ly = s.penType === "combo" ? p.y0 + 800 + (p.h - 800) / 2 : p.y0 + p.h / 2, lh = s.penType === "combo" ? p.h - 860 : p.h - 60;
-      for (const sx of [-1, 1]) box(group, 6, lh, 10, p.x + sx * (iw / 2 - 4), ly, pd - 30, new THREE.MeshBasicMaterial({ color: 0xffe2a8 }));
-      plane(iw, lh, glowMat("strip", 0.55), p.x, ly, 6);
+    if (penLit()) {                                                             // подсветка: вертикальные ленты по центру двух боковин
+      const z = litZone(p), ly = z.y0 + z.h / 2;
+      for (const sx of [-1, 1]) {
+        box(group, 4, z.h, 16, p.x + sx * (iw / 2 - 2), ly, pd / 2, new THREE.MeshBasicMaterial({ color: 0xffe2a8 }));
+        plane(pd * 0.85, z.h, glowMat("strip", 0.6), p.x + sx * (iw / 2 - 1), ly, pd / 2).rotation.y = -sx * Math.PI / 2;
+      }
     }
     const across = doorsAcross(p.w), dw = p.w / across;
     for (const d of penDoors(p)) {
@@ -473,7 +503,7 @@ function fitCamera(force) {
   const s = state, key = [s.wall, s.ceil, s.D, s.penD, camera.aspect.toFixed(2)].join();
   if (fitted === key && !force) return;
   fitted = key;
-  const d = Math.max(s.D, sol().pens ? s.penD : 0);
+  const d = Math.max(s.D, s.pens ? s.penD : 0);
   const center = new THREE.Vector3(0, s.ceil * mm * 0.5, d * mm * 0.5);
   const r = 0.5 * Math.hypot(s.wall, s.ceil, d) * mm;
   const vfov = THREE.MathUtils.degToRad(camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
@@ -529,6 +559,7 @@ function solCards() {
 function pickSol(id) {
   const S = SOLS[id];
   state.sol = id;
+  state.pens = S.pens;
   if (S.penType) state.penType = S.penType;
   if (S.panel) state.panel = S.panel;
   if (id === "stellazh" || id === "loft") state.body = DECORS.find((d) => d.wood)?.id || state.body;
@@ -580,16 +611,18 @@ function syncDims() {
     if (document.activeElement !== el) { el.value = state[key]; el.removeAttribute("aria-invalid"); }
   }
 }
-const anyGlass = () => state.secs.includes("glass") || (sol().pens && (state.penType === "glass" || state.penType === "combo"));
+const anyGlass = () => state.secs.includes("glass") || (state.pens && (state.penType === "glass" || state.penType === "combo"));
 function refresh(skipBuild) {
   normalize();
   for (const [sel, attr, v] of [["[data-mount]", "mount", state.mount], ["[data-sides]", "sides", String(state.sides)], ["[data-fmat]", "fmat", state.fmat],
     ["[data-mill]", "mill", state.mill], ["[data-fit]", "fit", state.fit], ["[data-grip]", "grip", state.grip], ["[data-frame]", "frame", state.frame],
-    ["[data-pside]", "pside", state.penSide], ["[data-ptype]", "ptype", state.penType], ["[data-panel]", "panel", state.panel], ["[data-light]", "light", String(state.light)]]) pressed(sel, attr, v);
+    ["[data-pside]", "pside", state.penSide], ["[data-pens]", "pens", String(state.pens)], ["[data-shelf]", "shelf", state.shelf], ["[data-plight]", "plight", String(state.penLight)], ["[data-ptype]", "ptype", state.penType], ["[data-panel]", "panel", state.panel], ["[data-light]", "light", String(state.light)]]) pressed(sel, attr, v);
   const S = sol();
-  $("#tw-row").hidden = S.pens > 0;
+  $("#tw-row").hidden = state.pens > 0;
   $("#pen-box").hidden = !S.pens;
-  $("#pside-row").hidden = S.pens !== 1;
+  $("#pside-row").hidden = state.pens !== 1;
+  $('[data-pens="2"]').disabled = !twoFit();
+  $("#shelf-row").hidden = $("#plight-row").hidden = !["glass", "combo", "open"].includes(state.penType);
   $("#mill-row").hidden = state.fmat === "ldsp";
   $("#frame-row").hidden = !anyGlass();
   $("#stone-row").hidden = state.panel !== "stone";
@@ -614,11 +647,10 @@ function secsText() {
   return `${state.secs.length} секц.: ${parts.join(", ")}`;
 }
 function penText() {
-  const S = sol();
-  if (!S.pens) return "";
-  const where = S.pens === 2 ? "2 пенала по краям" : `пенал ${state.penSide === "left" ? "слева" : "справа"}`;
+  if (!state.pens) return "";
+  const where = state.pens === 2 ? "2 пенала по краям" : `пенал ${state.penSide === "left" ? "слева" : "справа"}`;
   const loft = state.penType === "loft";
-  return `${where}, ${state.penW} × ${layout().pens[0].h} × ${state.penD} мм, ${loft ? "" : "до потолка, "}${PTYPES[state.penType]}` + (state.light && !loft && state.penType !== "doors" ? ", с подсветкой" : "");
+  return `${where}, ${state.penW} × ${layout().pens[0].h} × ${state.penD} мм, ${loft ? "" : "до потолка, "}${PTYPES[state.penType]}` + (["glass", "combo", "open"].includes(state.penType) ? `, полки ${state.shelf === "glass" ? "стеклянные" : "из ЛДСП"}` : "") + (penLit() ? ", вертикальная подсветка по боковинам" : "");
 }
 function panelText() {
   if (state.panel === "none") return "";
@@ -633,7 +665,7 @@ function price() {
     "Здравствуйте! Хочу рассчитать ТВ-зону (с сайта ordazhihaz.kz, конструктор).",
     `Стена: ${state.wall} мм, потолок ${state.ceil} мм. Решение: «${sol().name}»`,
     `Тумба: ${tumbaText()}; ${secsText()}`,
-    sol().pens ? `Пеналы: ${penText()}` : "",
+    state.pens ? `Пеналы: ${penText()}` : "",
     layout().bridge ? "Антресоль над телевизором" : "",
     state.panel !== "none" ? `За телевизором: ${panelText()}` : "",
     `Корпус: ЛДСП, ${decor(state.body).name}`,
@@ -667,7 +699,7 @@ async function downloadKP(btn) {
       name: `ТВ-зона «${sol().name}», стена ${state.wall} мм`,
       lines: [
         `- Тумба ${tumbaText()}; ${secsText()}`,
-        sol().pens ? `- ${penText()[0].toUpperCase() + penText().slice(1)}` : "",
+        state.pens ? `- ${penText()[0].toUpperCase() + penText().slice(1)}` : "",
         Lt.bridge ? `- Антресоль над телевизором ${Math.round(Lt.bridge.w)} × ${BRIDGE_H} мм, дверцы вверх` : "",
         state.panel !== "none" ? `- За телевизором: ${panelText()}` : "",
         `- Корпус: ЛДСП 16 мм, ${decor(state.body).name}; задняя стенка ЛХДФ`,
@@ -720,6 +752,9 @@ function bind() {
   on("[data-grip]", "grip", "grip");
   on("[data-frame]", "frame", "frame");
   on("[data-pside]", "pside", "penSide");
+  on("[data-pens]", "pens", "pens", Number);
+  on("[data-shelf]", "shelf", "shelf");
+  on("[data-plight]", "plight", "penLight", (v) => v === "true");
   on("[data-ptype]", "ptype", "penType");
   on("[data-panel]", "panel", "panel");
   on("[data-light]", "light", "light", (v) => v === "true");

@@ -84,6 +84,8 @@
     </fieldset>
     <fieldset id="pen-box" hidden>
       <legend>Пеналы</legend>
+      <p class="sub-l">Сколько пеналов</p>
+      <div class="seg-btns seg-wrap"><button type="button" data-pens="1" aria-pressed="false">Один</button><button type="button" data-pens="2" aria-pressed="false">Два</button></div>
       <div id="pside-row">
         <p class="sub-l">С какой стороны</p>
         <div class="seg-btns seg-wrap"><button type="button" data-pside="left" aria-pressed="false">Слева</button><button type="button" data-pside="right" aria-pressed="false">Справа</button></div>
@@ -94,6 +96,14 @@
         <label class="dim">Ширина, мм<input id="f-pw" type="number" inputmode="numeric" step="10"><small id="h-pw"></small></label>
         <label class="dim">Глубина, мм<input id="f-pd" type="number" inputmode="numeric" step="10"><small id="h-pd"></small></label>
       </div>
+      <div id="shelf-row">
+        <p class="sub-l">Полки</p>
+        <div class="seg-btns seg-wrap"><button type="button" data-shelf="ldsp" aria-pressed="false">ЛДСП</button><button type="button" data-shelf="glass" aria-pressed="false">Стекло</button></div>
+      </div>
+      <div id="plight-row">
+        <p class="sub-l">Подсветка в пеналах</p>
+        <div class="seg-btns seg-wrap"><button type="button" data-plight="true" aria-pressed="false">С подсветкой</button><button type="button" data-plight="false" aria-pressed="false">Без подсветки</button></div>
+      </div>
       <p class="muted sec-hint">Пеналы — до потолка, шире 600 мм — с двумя дверцами. Лофт-стеллаж — металлический каркас с полками, высотой до 2000 мм.</p>
     </fieldset>
     <fieldset>
@@ -101,7 +111,7 @@
       <div class="seg-btns seg-wrap"><button type="button" data-panel="none" aria-pressed="false">Без панели</button><button type="button" data-panel="slats" aria-pressed="false">Рейки</button><button type="button" data-panel="stone" aria-pressed="false">Под камень</button><button type="button" data-panel="wood" aria-pressed="false">Под дерево</button></div>
       <div id="stone-row"><p class="sub-l">Камень: <span id="n-stone" class="muted"></span></p><div class="sws" id="stones"></div></div>
       <div id="pdecor-row"><p class="sub-l">Цвет: <span id="n-pdecor" class="muted"></span></p><div class="sws" id="sw-pdecor"></div></div>
-      <p class="sub-l">Подсветка (панель и пеналы)</p>
+      <p class="sub-l">Подсветка панели</p>
       <div class="seg-btns seg-wrap"><button type="button" data-light="true" aria-pressed="false">С подсветкой</button><button type="button" data-light="false" aria-pressed="false">Без подсветки</button></div>
     </fieldset>
     <fieldset>

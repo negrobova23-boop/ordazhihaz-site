@@ -110,7 +110,7 @@ export function millFace(parent, w, h, t, cx, cy, z, front, style) {
   if (style === "modern" || w < 120 || h < 120) return box(parent, w, h, t, cx, cy, z, front);
   const zf = z + t / 2;
   if (style === "vyborka") {
-    const ins = millInset(w, h), gr = 6, dep = 4;                                   // ширина и глубина паза
+    const ins = Math.min(22, w * 0.14, h * 0.14), gr = 5, dep = 4;                  // узкая рамка по периметру, ширина и глубина паза
     box(parent, w - 2, h - 2, t - dep, cx, cy, z - dep / 2, shade(front, 0.68));      // дно паза
     box(parent, w, ins, t, cx, cy + h / 2 - ins / 2, z, front);                       // рамка
     box(parent, w, ins, t, cx, cy - h / 2 + ins / 2, z, front);
